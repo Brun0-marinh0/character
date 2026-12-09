@@ -1,109 +1,187 @@
-import head from '../../../assets/image/character/head/head.svg'
-import headWalkBack from '../../../assets/image/character/head/head_walk_back.svg'
-import face from '../../../assets/image/character/head/face.svg'
-import body from '../../../assets/image/character/body/upper_part/body.svg'
-import arm from '../../../assets/image/character/body/upper_part/arm.svg'
-import legDefault from '../../../assets/image/character/body/bottom_part/leg/Default.svg'
-import legWalkFront from '../../../assets/image/character/body/bottom_part/leg/walk-front.svg'
-import legWalkBack from '../../../assets/image/character/body/bottom_part/leg/walk-back.svg'
-import { useMagneticFollow } from '../../../hooks/useMagneticFollow'
-import { useFrameCycle } from '../../../hooks/useFrameCycle'
-import './Character.css'
+import head from "../../../assets/image/character/head/head.svg";
+import headWalkBack from "../../../assets/image/character/head/head_walk_back.svg";
+import face from "../../../assets/image/character/head/face.svg";
+import body from "../../../assets/image/character/body/upper_part/body.svg";
+import arm from "../../../assets/image/character/body/upper_part/arm.svg";
+import legDefault from "../../../assets/image/character/body/bottom_part/leg/Default.svg";
+import legWalkFront from "../../../assets/image/character/body/bottom_part/leg/walk-front.svg";
+import legWalkBack from "../../../assets/image/character/body/bottom_part/leg/walk-back.svg";
+import legWalkLeft from "../../../assets/image/character/body/bottom_part/leg/walk-left.svg";
+import { useMagneticFollow } from "../../../hooks/useMagneticFollow";
+import { useFrameCycle } from "../../../hooks/useFrameCycle";
+import "./Character.css";
 
 // largura de cada pose em unidades do SVG (a calça começa no mesmo x em todas)
 const LEG_POSES = {
   default: { src: legDefault, width: 64 },
   // default achatada na vertical: a perna levantando antes do passo
-  lift: { src: legDefault, width: 64, modifier: 'character__leg--lift' },
+  lift: { src: legDefault, width: 64, modifier: "character__leg--lift" },
   walkFront: { src: legWalkFront, width: 71 },
   walkBack: { src: legWalkBack, width: 71 },
-}
+  // de lado: default inclinando para frente → walk-left (perna de trás)
+  tilt: { src: legDefault, width: 64, modifier: "character__leg--tilt" },
+  walkSide: { src: legWalkLeft, width: 101, modifier: "character__leg--side" },
+  // de lado parado: default, uma perna em cima da outra (posição e espelho no CSS)
+  standFront: {
+    src: legDefault,
+    width: 64,
+    modifier: "character__leg--stand-front",
+  },
+  standBack: {
+    src: legDefault,
+    width: 64,
+    modifier: "character__leg--stand-back",
+  },
+  // andando para a direita (posição, espelho e deslocamento no CSS)
+  rLift: {
+    src: legDefault,
+    width: 64,
+    modifier: "character__leg--r-default character__leg--tilt-forward",
+  },
+  rLand: { src: legDefault, width: 64, modifier: "character__leg--r-default" },
+  rPush: { src: legWalkLeft, width: 101, modifier: "character__leg--r-push" },
+  rPushBack: {
+    src: legWalkLeft,
+    width: 101,
+    modifier: "character__leg--r-push character__leg--tilt-back",
+  },
+};
 
-const IDLE_LEGS = { left: 'default', right: 'default' }
+const IDLE_LEGS = { left: "default", right: "default" };
+
+// direções de lado: desenhadas viradas para a direita; a esquerda é o
+// personagem inteiro espelhado no CSS, com as mesmas poses e o mesmo ciclo
+const SIDE_WALKS = ["left", "right"];
+
+// pose parada de cada direção (usada quando não há animação)
+const SIDE_STANDING = { left: "standFront", right: "standBack" };
+const STATIC_LEGS = {
+  left: SIDE_STANDING,
+  right: SIDE_STANDING,
+};
+
+// Cada passo do ciclo diz a pose das pernas e se o tronco está embaixo
+// (bodyDown): o tronco desce quando o pé pousa e sobe entre um passo e outro.
 
 // uma perna de cada vez (levanta → passo), voltando para a default entre os passos
 const walkCycle = (stepPose) => [
-  { left: 'lift', right: 'default' },
-  { left: stepPose, right: 'default' },
-  { left: 'default', right: 'default' },
-  { left: 'default', right: 'lift' },
-  { left: 'default', right: stepPose },
-  { left: 'default', right: 'default' },
-]
+  { left: "lift", right: "default" },
+  { left: stepPose, right: "default", bodyDown: true },
+  { left: "default", right: "default" },
+  { left: "default", right: "lift" },
+  { left: "default", right: stepPose, bodyDown: true },
+  { left: "default", right: "default" },
+];
+
+// andando de lado (no lugar, como numa esteira), cada perna:
+//   no chão o pé vai para trás: walk-left deslizando para trás → inclina para trás;
+//   no ar o pé volta para frente: levanta inclinando para frente e avança até o
+//   --hip-back → pousa reta
+const RIGHT_LEG_PHASES = ["rPush", "rPushBack", "rLift", "rLand"];
+
+// as duas pernas fazem o mesmo ciclo, a esquerda 2 passos depois da direita:
+// quando uma troca para walk-left, a outra avança no ar até o --hip-back.
+// Um pé pousa (rLand) a cada 2 passos, e é aí que o tronco desce.
+const sideCycle = RIGHT_LEG_PHASES.map((pose, i) => {
+  const left = RIGHT_LEG_PHASES[(i + 2) % RIGHT_LEG_PHASES.length];
+  return { left, right: pose, bodyDown: left === "rLand" || pose === "rLand" };
+});
 
 const WALK_CYCLES = {
-  front: walkCycle('walkFront'),
-  back: walkCycle('walkBack'),
-}
+  front: walkCycle("walkFront"),
+  back: walkCycle("walkBack"),
+  right: sideCycle,
+  left: sideCycle,
+};
 
-// O braço acompanha a perna do lado oposto, no mesmo passo e no mesmo tempo:
-// enquanto a perna direita está default e a esquerda anima, o braço direito vai
-// para trás em dois tempos, junto com a perna (meio caminho → todo para trás).
-const ARM_POSE_FOR_OPPOSITE_LEG = {
-  default: 'default',
-  lift: 'swing',
-  walkFront: 'back',
-  walkBack: 'back',
-}
-
-const STEP_MS = 180
+// duração de cada passo do ciclo (frente/trás têm 6 passos; de lado, 4)
+const STEP_MS = 120;
+const STEP_MS_BY_WALK = {
+  right: 195,
+  left: 195,
+};
 
 function Leg({ side, pose }) {
-  const { src, width, modifier = '' } = LEG_POSES[pose]
+  const { src, width, modifier = "" } = LEG_POSES[pose];
 
   return (
     <img
       className={`character__part character__leg character__leg--${side} ${modifier}`}
-      style={{ '--w': width }}
+      style={{ "--w": width }}
       src={src}
       alt=""
     />
-  )
+  );
 }
 
-// o container encolhe (preso no ombro); a imagem gira a mão para trás e espelha
-function Arm({ side, pose }) {
+// braço não balança ao andar, só sobe quando o tronco desce (up);
+// a imagem faz o espelho do braço direito
+function Arm({ side, up }) {
   return (
-    <div className={`character__part character__arm character__arm--${side} character__arm--${pose}`}>
+    <div
+      className={`character__part character__arm character__arm--${side}${up ? " character__arm--up" : ""}`}
+    >
       <img className="character__arm-img" src={arm} alt="" />
     </div>
-  )
+  );
 }
 
 /**
- * walk: 'front' (andando para frente), 'back' (andando para trás) ou null (parado)
+ * walk: 'front' (para frente), 'back' (para trás), 'right' (para a direita),
+ * 'left' (para a esquerda) ou null (parado)
+ *
+ * animated: false desliga toda a animação (ciclos de passos, transições e o
+ * efeito magnético da cabeça); cada direção mostra só a pose parada.
  */
-function Character({ walk = null, ref }) {
-  const headRef = useMagneticFollow()
-  const cycle = WALK_CYCLES[walk]
+function Character({ walk = null, animated = true, ref }) {
+  const headRef = useMagneticFollow({ enabled: animated });
+  const cycle = animated ? WALK_CYCLES[walk] : undefined;
+  const stepMs = STEP_MS_BY_WALK[walk] ?? STEP_MS;
   const step = useFrameCycle({
-    length: 6,
-    frameMs: STEP_MS,
+    length: cycle ? cycle.length : 1,
+    frameMs: stepMs,
     active: Boolean(cycle),
-  })
-  const legs = cycle ? cycle[step] : IDLE_LEGS
-  const arms = {
-    left: ARM_POSE_FOR_OPPOSITE_LEG[legs.right],
-    right: ARM_POSE_FOR_OPPOSITE_LEG[legs.left],
-  }
+  });
+  const legs = cycle
+    ? cycle[step % cycle.length]
+    : (STATIC_LEGS[walk] ?? IDLE_LEGS);
 
   return (
-    <div className="character" ref={ref} style={{ '--step-ms': `${STEP_MS}ms` }}>
+    <div
+      className={[
+        "character",
+        walk && `character--walk-${walk}`,
+        SIDE_WALKS.includes(walk) && "character--side",
+        !animated && "character--still",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      ref={ref}
+      style={{ "--step-ms": `${stepMs}ms` }}
+    >
       {/* pernas antes do tronco: o tronco fica por cima da cintura */}
       <Leg side="left" pose={legs.left} />
       <Leg side="right" pose={legs.right} />
 
-      <Arm side="left" pose={arms.left} />
-      <Arm side="right" pose={arms.right} />
+      <Arm side="left" up={legs.bodyDown} />
+      <Arm side="right" up={legs.bodyDown} />
 
-      <img className="character__part character__body" src={body} alt="" />
+      <img
+        className={`character__part character__body${legs.bodyDown ? " character__body--down" : ""}`}
+        src={body}
+        alt=""
+      />
 
       <div className="character__part character__head-slot" ref={headRef}>
         <div className="character__head">
           <div className="character__head-flip">
-            {walk === 'back' ? (
+            {walk === "back" ? (
               // de costas: nuca, sem rosto
-              <img className="character__head-base character__head-base--back" src={headWalkBack} alt="" />
+              <img
+                className="character__head-base character__head-base--back"
+                src={headWalkBack}
+                alt=""
+              />
             ) : (
               <>
                 <img className="character__head-base" src={head} alt="" />
@@ -114,7 +192,7 @@ function Character({ walk = null, ref }) {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
-export default Character
+export default Character;

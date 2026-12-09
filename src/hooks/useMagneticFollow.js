@@ -8,12 +8,26 @@ import { useEffect, useRef } from 'react'
  *  --flip             -1 com o mouse à esquerda, 1 à direita
  *  data-flipped       presente quando --flip é -1
  */
-export function useMagneticFollow({ radius = 300, threshold = 12, ease = 0.12 } = {}) {
+export function useMagneticFollow({
+  radius = 300,
+  threshold = 12,
+  ease = 0.12,
+  enabled = true,
+} = {}) {
   const ref = useRef(null)
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
+
+    // desligado: volta para o centro, sem espelho
+    if (!enabled) {
+      el.style.removeProperty('--mag-x')
+      el.style.removeProperty('--mag-y')
+      el.style.removeProperty('--flip')
+      el.removeAttribute('data-flipped')
+      return
+    }
 
     const target = { x: 0, y: 0 }
     const current = { x: 0, y: 0 }
@@ -70,7 +84,7 @@ export function useMagneticFollow({ radius = 300, threshold = 12, ease = 0.12 } 
       document.removeEventListener('mouseout', onLeave)
       cancelAnimationFrame(frame)
     }
-  }, [radius, threshold, ease])
+  }, [radius, threshold, ease, enabled])
 
   return ref
 }
