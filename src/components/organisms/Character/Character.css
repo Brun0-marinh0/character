@@ -8,6 +8,9 @@
 */
 .character {
   --u: 0.8px;
+  /* segurando o mouse (iguais aos do useWalkTo) */
+  --grab-ms: 250ms; /* mãos indo até o mouse e voltando ao soltar (GRAB_MS) */
+  --descend-ms: 450ms; /* corpo descendo até a pose de segurar (DESCEND_MS) */
 
   /* quanto cada camada se desloca com o mouse, em unidades */
   --head-range: 5.5;
@@ -44,7 +47,11 @@
    (o ciclo das pernas diz quando, no bodyDown); cada movimento dura um passo */
 .character__body {
   translate: 0 0;
-  transition: translate var(--step-ms, 180ms) ease-in-out;
+  rotate: 0deg;
+  transform-origin: 50% 100%; /* gira no meio da base (a cintura) */
+  transition:
+    translate var(--step-ms, 180ms) ease-in-out,
+    rotate var(--grab-ms) ease-out;
 }
 .character__body--down {
   translate: 0 calc(var(--u) * 3); /* quanto desce, em unidades */
@@ -59,10 +66,19 @@
   aspect-ratio: 45 / 129;
   z-index: 2;
 
-  /* andando: ao contrário do tronco, sobe quando o pé pousa e desce entre um
-     passo e outro, no mesmo tempo */
+  transform-origin: top center;
   translate: 0 0;
-  transition: translate var(--step-ms, 180ms) ease-in-out;
+  rotate: 0deg;
+  transition:
+    translate var(--grab-ms) ease-out,
+    rotate var(--grab-ms) ease-out;
+}
+/* andando: ao contrário do tronco, sobe quando o pé pousa e desce entre um
+   passo e outro, no mesmo tempo */
+.character--walking .character__arm {
+  transition:
+    translate var(--step-ms, 180ms) ease-in-out,
+    rotate var(--grab-ms) ease-out;
 }
 .character__arm--up {
   translate: 0 calc(var(--u) * -3); /* quanto sobe, em unidades */
@@ -75,11 +91,97 @@
   --arm-mirror: -1;
 }
 
+/* ---------- segurando (clique pressionado no personagem) ---------- */
+
+/* Duas etapas:
+   1. reach: as mãos vão até onde o mouse está (o giro e o deslize de cada
+      braço vêm do componente, em --reach-rot, --reach-tx e --reach-ty);
+   2. held: o corpo desce (useWalkTo) enquanto os braços vão para a pose de
+      segurar, no mesmo tempo, então as mãos ficam no mouse.
+   Nas duas os braços passam na frente do tronco e da cabeça. */
+.character--reach .character__arm,
+.character--held .character__arm {
+  z-index: 6;
+}
+.character--reach .character__arm {
+  translate: calc(var(--u) * var(--reach-tx)) calc(var(--u) * var(--reach-ty));
+  rotate: var(--reach-rot);
+}
+.character--held .character__arm {
+  transition:
+    translate var(--descend-ms) ease-in-out,
+    rotate var(--descend-ms) ease-in-out;
+}
+.character--held .character__arm-img {
+  transition: transform var(--descend-ms) ease-in-out;
+}
+
+/* Pose de segurar: as mãos se encontram acima da cabeça, segurando o ponto
+   de pega (.character__grip). No caminho cada braço também espelha (passa
+   por 0 na largura, como o antebraço virando), para o lado curvo da manga
+   ficar para fora.
+   Contas (unidades, giro no centro do topo do braço):
+     ponta de cima da manga (ombro) → x 59 / 195, y 80, ao lado da cabeça
+     centro de cada mão             → x 113 / 141, y -20, acima da cabeça
+   Quem desce é o resto do corpo: o useWalkTo leva o personagem para que o
+   ponto de pega fique no mouse. */
+.character--held .character__arm--left {
+  --arm-mirror: -1;
+  translate: calc(var(--u) * 21.4) calc(var(--u) * -101.5);
+  rotate: -141.7deg;
+}
+.character--held .character__arm--right {
+  --arm-mirror: 1;
+  translate: calc(var(--u) * -21.4) calc(var(--u) * -101.5);
+  rotate: 141.7deg;
+}
+/* Pendurado: enquanto desce, o tronco inclina (lado direito mais baixo) e as
+   pernas ficam soltas. As imagens trocam na hora; posição e giro animam
+   (translate/rotate) no tempo da descida.
+     hang-front    walk-front (perna esquerda): barra arredondada, sapato por
+                   baixo, um pouco mais alta
+     hang-default  default espelhada (perna direita), puxada para o meio,
+                   com o pé indo para a esquerda e na frente da outra */
+.character--held .character__body {
+  rotate: 12deg;
+  transition: rotate var(--descend-ms) ease-in-out;
+}
+.character--held .character__leg {
+  transition-duration: var(--descend-ms);
+  transition-timing-function: ease-in-out;
+}
+.character--held .character__leg--hang-front {
+  --leg-tx: 4;
+  --leg-ty: -9;
+}
+.character--held .character__leg--hang-default {
+  --leg-tx: -9;
+  --leg-ty: 4;
+  --leg-rot: 12deg;
+  z-index: 2;
+}
+
+/* onde as mãos seguram: no meio, em cima das mãos */
+.character__grip {
+  position: absolute;
+  left: calc(var(--u) * 127);
+  top: calc(var(--u) * -30);
+  width: 0;
+  height: 0;
+}
+
 .character__arm-img {
   display: block;
   width: 100%;
   height: auto;
   transform: scaleX(var(--arm-mirror));
+}
+/* O espelho só anima ao segurar (.character--held, acima) e ao soltar
+   (.character--releasing). Nas outras trocas ele é na hora: ao parar de andar
+   de lado o braço direito volta a ser espelhado, e animar isso parecia a mão
+   virando. */
+.character--releasing .character__arm-img {
+  transition: transform var(--grab-ms) ease-out;
 }
 
 /* --w vem do componente (largura da pose: 64 default, 71 walk-front/back, 101 walk-left) */
@@ -270,7 +372,8 @@
     transition: none;
   }
   .character__body,
-  .character__arm {
+  .character__arm,
+  .character__arm-img {
     transition: none;
   }
 }

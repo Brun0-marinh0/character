@@ -1,0 +1,33 @@
+/* palco: a tela inteira, onde se clica para o personagem andar */
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Leva o personagem: o useWalkTo escreve a posição dos pés no `translate`;
+   o transform puxa o personagem para que os pés (centro da base) fiquem
+   exatamente nesse ponto. Fica num elemento separado porque o personagem
+   se espelha inteiro quando anda para a esquerda. */
+.stage__walker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -100%);
+  cursor: grab; /* mão aberta em cima do personagem */
+}
+
+/* Balanço de pendurado: o useWalkTo gira este elemento (rotate) em volta do
+   ponto de pega (transform-origin). Fica separado do walker para o giro não
+   se misturar com o puxão de -50%/-100% dele. */
+.stage__swing {
+  rotate: 0rad;
+}
+
+/* clique pressionado no personagem: mão fechada até soltar, mesmo se o mouse
+   sair de cima dele (a classe vem do useWalkTo) */
+.stage--grabbing,
+.stage--grabbing * {
+  cursor: grabbing !important;
+}

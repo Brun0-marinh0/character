@@ -1,10 +1,19 @@
 import Character from './components/organisms/Character'
-import { useWalkTrigger } from './hooks/useWalkTrigger'
+import { useWalkTo } from './hooks/useWalkTo'
+import './App.css'
 
 function App() {
-  const { ref, walk } = useWalkTrigger()
+  const { stageRef, walkerRef, swingRef, walk, grab } = useWalkTo()
 
-  return <Character ref={ref} walk={walk} />
+  return (
+    <main className="stage" ref={stageRef}>
+      <div className="stage__walker" ref={walkerRef}>
+        <div className="stage__swing" ref={swingRef}>
+          <Character walk={walk} grab={grab} />
+        </div>
+      </div>
+    </main>
+  )
 }
 
 export default App

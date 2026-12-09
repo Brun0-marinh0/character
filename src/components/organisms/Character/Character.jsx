@@ -45,9 +45,23 @@ const LEG_POSES = {
     width: 101,
     modifier: "character__leg--r-push character__leg--tilt-back",
   },
+  // pendurado no mouse: uma perna dobrada para frente, a outra solta
+  hangFront: {
+    src: legWalkFront,
+    width: 71,
+    modifier: "character__leg--hang-front",
+  },
+  hangDefault: {
+    src: legDefault,
+    width: 64,
+    modifier: "character__leg--hang-default",
+  },
 };
 
 const IDLE_LEGS = { left: "default", right: "default" };
+
+// pendurado no mouse (grab hold): pernas soltas (posição e giro no CSS)
+const HANGING_LEGS = { left: "hangFront", right: "hangDefault" };
 
 // direções de lado: desenhadas viradas para a direita; a esquerda é o
 // personagem inteiro espelhado no CSS, com as mesmas poses e o mesmo ciclo
@@ -114,12 +128,38 @@ function Leg({ side, pose }) {
   );
 }
 
+// Pegando o mouse (etapa reach): cada braço gira no centro do topo para
+// apontar a mão para o ponto e, se não alcança (ou sobra braço), desliza na
+// mesma direção até o centro da mão chegar lá. Clicando no alto os braços
+// levantam; embaixo eles só se juntam na frente do corpo. Medidas em unidades.
+const BOX = { width: 254, height: 310 } // caixa do personagem
+const ARM_LENGTH = 111.5 // do topo do braço ao centro da mão (arm.svg)
+const SHOULDERS = { left: { x: 22.5, y: 169 }, right: { x: 231.5, y: 169 } } // topo de cada braço
+const HAND_GAP = 14 // do ponto ao centro de cada mão, para os lados (uma encosta na outra)
+const POINT_TO_HANDS = 10 // o mouse fica em cima das mãos, não no meio
+
+function reachStyle(side, point) {
+  const shoulder = SHOULDERS[side]
+  const dx = point.x * BOX.width + (side === "left" ? -HAND_GAP : HAND_GAP) - shoulder.x
+  const dy = point.y * BOX.height + POINT_TO_HANDS - shoulder.y
+  const distance = Math.hypot(dx, dy) || 1
+  const slide = (distance - ARM_LENGTH) / distance
+
+  return {
+    // rotate leva o "para baixo" do braço (0, 1) para (dx, dy)
+    "--reach-rot": `${Math.atan2(-dx, dy)}rad`,
+    "--reach-tx": dx * slide,
+    "--reach-ty": dy * slide,
+  }
+}
+
 // braço não balança ao andar, só sobe quando o tronco desce (up);
 // a imagem faz o espelho do braço direito
-function Arm({ side, up }) {
+function Arm({ side, up, reach }) {
   return (
     <div
       className={`character__part character__arm character__arm--${side}${up ? " character__arm--up" : ""}`}
+      style={reach ? reachStyle(side, reach) : undefined}
     >
       <img className="character__arm-img" src={arm} alt="" />
     </div>
@@ -130,10 +170,18 @@ function Arm({ side, up }) {
  * walk: 'front' (para frente), 'back' (para trás), 'right' (para a direita),
  * 'left' (para a esquerda) ou null (parado)
  *
+ * grab: segurando o mouse (null quando não segura)
+ *   { phase: 'reach', point }  as mãos vão até point (0 a 1 na largura e na
+ *                              altura do personagem)
+ *   { phase: 'hold' }          braços na pose de segurar: mãos acima da
+ *                              cabeça, no ponto de pega (.character__grip,
+ *                              marcado com data-grip)
+ *   { phase: 'release' }       soltou: braços voltando para o lugar
+ *
  * animated: false desliga toda a animação (ciclos de passos, transições e o
  * efeito magnético da cabeça); cada direção mostra só a pose parada.
  */
-function Character({ walk = null, animated = true, ref }) {
+function Character({ walk = null, grab = null, animated = true, ref }) {
   const headRef = useMagneticFollow({ enabled: animated });
   const cycle = animated ? WALK_CYCLES[walk] : undefined;
   const stepMs = STEP_MS_BY_WALK[walk] ?? STEP_MS;
@@ -142,9 +190,12 @@ function Character({ walk = null, animated = true, ref }) {
     frameMs: stepMs,
     active: Boolean(cycle),
   });
-  const legs = cycle
-    ? cycle[step % cycle.length]
-    : (STATIC_LEGS[walk] ?? IDLE_LEGS);
+  const legs =
+    grab?.phase === "hold"
+      ? HANGING_LEGS
+      : cycle
+        ? cycle[step % cycle.length]
+        : (STATIC_LEGS[walk] ?? IDLE_LEGS);
 
   return (
     <div
@@ -152,6 +203,10 @@ function Character({ walk = null, animated = true, ref }) {
         "character",
         walk && `character--walk-${walk}`,
         SIDE_WALKS.includes(walk) && "character--side",
+        cycle && "character--walking",
+        grab?.phase === "reach" && "character--reach",
+        grab?.phase === "hold" && "character--held",
+        grab?.phase === "release" && "character--releasing",
         !animated && "character--still",
       ]
         .filter(Boolean)
@@ -159,12 +214,14 @@ function Character({ walk = null, animated = true, ref }) {
       ref={ref}
       style={{ "--step-ms": `${stepMs}ms` }}
     >
+      <span className="character__grip" data-grip="" />
+
       {/* pernas antes do tronco: o tronco fica por cima da cintura */}
       <Leg side="left" pose={legs.left} />
       <Leg side="right" pose={legs.right} />
 
-      <Arm side="left" up={legs.bodyDown} />
-      <Arm side="right" up={legs.bodyDown} />
+      <Arm side="left" up={legs.bodyDown} reach={grab?.point} />
+      <Arm side="right" up={legs.bodyDown} reach={grab?.point} />
 
       <img
         className={`character__part character__body${legs.bodyDown ? " character__body--down" : ""}`}
