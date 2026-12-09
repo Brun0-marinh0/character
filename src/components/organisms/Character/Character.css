@@ -1,0 +1,204 @@
+/*
+  Todas as medidas estão em unidades dos SVG (1 unidade = --u).
+  Caixa do personagem: 254 x 310 unidades.
+    head.svg 91x96 · face.svg 67x34 · body.svg 156x78
+    arm.svg 45x129 · leg/Default.svg 64x128
+*/
+.character {
+  --u: 0.8px;
+
+  /* quanto cada camada se desloca com o mouse, em unidades */
+  --head-range: 5.5;
+  --face-range-x: 3.6;
+  --face-range-y: 7.3;
+
+  position: relative;
+  width: calc(var(--u) * 254);
+  height: calc(var(--u) * 310);
+}
+
+.character__part {
+  position: absolute;
+  display: block;
+  left: calc(var(--u) * var(--x));
+  top: calc(var(--u) * var(--y));
+  width: calc(var(--u) * var(--w));
+}
+
+.character__part--mirror {
+  transform: scaleX(-1);
+}
+
+/* ---------- corpo ---------- */
+
+.character__body {
+  --x: 49;
+  --y: 104;
+  --w: 156;
+}
+
+/* Duas camadas:
+   - o container encolhe a partir do topo do lado do tronco (onde fica a borda
+     reta do braço) e desliza para dentro: o ombro fica no lugar;
+   - a imagem gira em 3D presa no topo, com a mão indo para trás (para longe da
+     tela), e faz o espelho do braço direito. */
+.character__arm {
+  --y: 169;
+  --w: 45;
+  --arm-scale: 1;
+  --arm-tilt: 0deg; /* giro da mão para trás, preso no ombro */
+  --arm-shift: 0; /* deslocamento para dentro do tronco, em unidades */
+  --arm-dir: 1; /* 1 = tronco à direita do braço, -1 = à esquerda */
+  --arm-mirror: 1;
+
+  aspect-ratio: 45 / 129;
+  transform: translateX(calc(var(--u) * var(--arm-shift) * var(--arm-dir)))
+    scale(var(--arm-scale));
+}
+.character__arm--left {
+  --x: 0;
+  transform-origin: 93.3% 0; /* borda reta em x=42 de 45 */
+}
+.character__arm--right {
+  --x: 209;
+  --arm-dir: -1;
+  --arm-mirror: -1;
+  transform-origin: 6.7% 0; /* espelhado: borda reta em x=3 de 45 */
+}
+/* Braço indo para trás: encolhe, a mão gira para trás (negativo = para longe
+   da tela) e entra um pouco atrás do tronco (os braços vêm antes do tronco no
+   JSX, então ficam por baixo dele), dando a sensação de o corpo girar.
+   Dois tempos, junto com a perna oposta: swing (perna levantando) → back
+   (perna em walk-front ou walk-back).
+
+   Ritmo igual ao da perna: a ida até swing é suave (como a perna achatando);
+   swing → back e back → default são cortes secos, nos mesmos passos em que a
+   perna troca de imagem. A transição vale para o estado de destino, então só o
+   swing tem transição. */
+.character__arm--swing {
+  --arm-scale: 0.925;
+  --arm-tilt: -14deg;
+  --arm-shift: 7;
+}
+.character__arm--swing,
+.character__arm--swing .character__arm-img {
+  transition: transform var(--step-ms, 180ms) ease-in-out;
+}
+.character__arm--back {
+  --arm-scale: 0.85;
+  --arm-tilt: -28deg;
+  --arm-shift: 14;
+}
+
+.character__arm-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: top center;
+  transform: scaleX(var(--arm-mirror)) perspective(calc(var(--u) * 500))
+    rotateX(var(--arm-tilt));
+}
+
+/* --w vem do componente (largura da pose: 64 default, 71 walk-front) */
+.character__leg {
+  --y: 182;
+  --w: 64;
+  --leg-sx: 1;
+  --leg-sy: 1;
+
+  /* escala a partir do quadril, para o pé subir quando a perna achata */
+  transform-origin: top center;
+  transform: scale(var(--leg-sx), var(--leg-sy));
+
+  /* a escala anima entre as poses (o SVG troca na hora, a escala acompanha):
+     back → walk-front: corte seco + a perna estica (ease-out: rápido e assenta) */
+  transition: transform var(--step-ms, 180ms) ease-out;
+}
+.character__leg--left {
+  --x: 52;
+}
+/* Espelhada: o espelho gira no centro da imagem, então com uma pose mais larga
+   a calça escorregaria. Prender a borda direita em 202 mantém a calça no lugar. */
+.character__leg--right {
+  --x: calc(202 - var(--w));
+  --leg-sx: -1;
+}
+/* perna levantando antes do passo: achatada na vertical, aos poucos (mesma curva do braço swing) */
+.character__leg--lift {
+  --leg-sy: 0.8;
+  transition-timing-function: ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .character__leg,
+  .character__arm--swing,
+  .character__arm--swing .character__arm-img {
+    transition: none;
+  }
+}
+
+/* ---------- cabeça ---------- */
+
+/* Espaço fixo da cabeça: é ele que o useMagneticFollow mede,
+   então não se move (quem se move é o .character__head). */
+.character__head-slot {
+  --x: 81.5;
+  --y: 0;
+  --w: 91;
+
+  /* valores escritos pelo useMagneticFollow */
+  --mag-x: 0;
+  --mag-y: 0;
+  --flip: 1;
+
+  aspect-ratio: 91 / 96;
+}
+
+.character__head {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform: translate(
+    calc(var(--mag-x) * var(--u) * var(--head-range)),
+    calc(var(--mag-y) * var(--u) * var(--head-range))
+  );
+}
+
+.character__head-flip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.character__head-slot[data-flipped] .character__head-flip {
+  transform: scaleX(-1);
+}
+
+.character__head-base {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* head_walk_back.svg tem 91x93 (3 unidades a menos no topo que o head.svg 91x96):
+   alinhado pela base para a cabeça não pular quando troca. */
+.character__head-base--back {
+  position: absolute;
+  left: 0;
+  top: calc(3 / 96 * 100%);
+  height: auto;
+}
+
+/* Fica dentro do espelhamento, então o x é multiplicado por --flip
+   para continuar indo na direção do mouse na tela. */
+.character__face {
+  position: absolute;
+  left: 16.5%;
+  top: 44%;
+  width: 73.6%;
+  height: auto;
+  transform: translate(
+    calc(var(--mag-x) * var(--flip) * var(--u) * var(--face-range-x)),
+    calc(var(--mag-y) * var(--u) * var(--face-range-y))
+  );
+}

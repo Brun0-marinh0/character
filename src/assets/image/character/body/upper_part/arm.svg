@@ -1,0 +1,15 @@
+<svg width="45" height="129" viewBox="0 0 45 129" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M42 90V0C4 10.5 4 61 4 90H42Z" fill="#3663EA"/>
+<mask id="stroke0_2410_349" fill="white">
+<path d="M42 90V0C4 10.5 4 61 4 90H42Z"/>
+</mask>
+<path d="M42 0V90H4C4 61 4 10.5 42 0Z" stroke-width="6" stroke="black" mask="url(#stroke0_2410_349)"/>
+<ellipse cx="22.5" cy="111.5" rx="22.5" ry="17.5" fill="#FF5252"/>
+<mask id="stroke1_2410_349" fill="white">
+<path d="M45 111.5C45 121.165 34.9264 129 22.5 129C10.0736 129 0 121.165 0 111.5C0 101.835 10.0736 94 22.5 94C34.9264 94 45 101.835 45 111.5Z"/>
+</mask>
+<ellipse cx="22.5" cy="111.5" rx="22.5" ry="17.5" stroke-width="6" stroke="black" mask="url(#stroke1_2410_349)"/>
+<path d="M12 115L12 125" stroke-width="3" stroke="black"/>
+<path d="M23 113L23 126" stroke-width="3" stroke="black"/>
+<path d="M33 115L33 125" stroke-width="3" stroke="black"/>
+</svg>
