@@ -1,4 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
+
+interface MagneticFollowOptions {
+  /** distância (px) a partir da qual o puxão chega ao máximo */
+  radius?: number
+  /** margem morta (px) no centro antes de virar o espelho */
+  threshold?: number
+  /** quanto anda até o alvo a cada quadro (0 a 1) */
+  ease?: number
+  enabled?: boolean
+}
 
 /**
  * Puxa o elemento na direção do mouse, de forma suave.
@@ -8,19 +18,33 @@ import { useEffect, useRef } from 'react'
  *  --flip             -1 com o mouse à esquerda, 1 à direita
  *  data-flipped       presente quando --flip é -1
  */
-export function useMagneticFollow({ radius = 300, threshold = 12, ease = 0.12 } = {}) {
-  const ref = useRef(null)
+export function useMagneticFollow({
+  radius = 300,
+  threshold = 12,
+  ease = 0.12,
+  enabled = true,
+}: MagneticFollowOptions = {}): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
+
+    // desligado: volta para o centro, sem espelho
+    if (!enabled) {
+      el.style.removeProperty('--mag-x')
+      el.style.removeProperty('--mag-y')
+      el.style.removeProperty('--flip')
+      el.removeAttribute('data-flipped')
+      return
+    }
 
     const target = { x: 0, y: 0 }
     const current = { x: 0, y: 0 }
     let flipped = false
     let frame = 0
 
-    const tick = () => {
+    const tick = (): void => {
       current.x += (target.x - current.x) * ease
       current.y += (target.y - current.y) * ease
 
@@ -32,11 +56,11 @@ export function useMagneticFollow({ radius = 300, threshold = 12, ease = 0.12 } 
       frame = settled ? 0 : requestAnimationFrame(tick)
     }
 
-    const start = () => {
+    const start = (): void => {
       if (!frame) frame = requestAnimationFrame(tick)
     }
 
-    const onMove = (event) => {
+    const onMove = (event: PointerEvent): void => {
       const rect = el.getBoundingClientRect()
       const dx = event.clientX - (rect.left + rect.width / 2)
       const dy = event.clientY - (rect.top + rect.height / 2)
@@ -55,7 +79,7 @@ export function useMagneticFollow({ radius = 300, threshold = 12, ease = 0.12 } 
     }
 
     // mouse saiu da janela: volta para o centro
-    const onLeave = (event) => {
+    const onLeave = (event: MouseEvent): void => {
       if (event.relatedTarget) return
       target.x = 0
       target.y = 0
@@ -70,7 +94,7 @@ export function useMagneticFollow({ radius = 300, threshold = 12, ease = 0.12 } 
       document.removeEventListener('mouseout', onLeave)
       cancelAnimationFrame(frame)
     }
-  }, [radius, threshold, ease])
+  }, [radius, threshold, ease, enabled])
 
   return ref
 }
