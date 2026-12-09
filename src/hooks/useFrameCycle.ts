@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react'
 
+interface FrameCycleOptions {
+  length: number
+  frameMs: number
+  active: boolean
+}
+
 /**
  * Avança um índice de 0 a length-1 a cada `frameMs` enquanto `active` for true.
  * Quando inativo, devolve 0 (o primeiro quadro).
  */
-export function useFrameCycle({ length, frameMs, active }) {
+export function useFrameCycle({ length, frameMs, active }: FrameCycleOptions): number {
   const [frame, setFrame] = useState(0)
 
   useEffect(() => {
     if (!active) return
-    const id = setInterval(() => setFrame((f) => (f + 1) % length), frameMs)
+    const id = window.setInterval(() => setFrame((f) => (f + 1) % length), frameMs)
     return () => {
-      clearInterval(id)
+      window.clearInterval(id)
       setFrame(0)
     }
   }, [active, length, frameMs])

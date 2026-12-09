@@ -1,4 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
+
+interface MagneticFollowOptions {
+  /** distância (px) a partir da qual o puxão chega ao máximo */
+  radius?: number
+  /** margem morta (px) no centro antes de virar o espelho */
+  threshold?: number
+  /** quanto anda até o alvo a cada quadro (0 a 1) */
+  ease?: number
+  enabled?: boolean
+}
 
 /**
  * Puxa o elemento na direção do mouse, de forma suave.
@@ -13,8 +23,8 @@ export function useMagneticFollow({
   threshold = 12,
   ease = 0.12,
   enabled = true,
-} = {}) {
-  const ref = useRef(null)
+}: MagneticFollowOptions = {}): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const el = ref.current
@@ -34,7 +44,7 @@ export function useMagneticFollow({
     let flipped = false
     let frame = 0
 
-    const tick = () => {
+    const tick = (): void => {
       current.x += (target.x - current.x) * ease
       current.y += (target.y - current.y) * ease
 
@@ -46,11 +56,11 @@ export function useMagneticFollow({
       frame = settled ? 0 : requestAnimationFrame(tick)
     }
 
-    const start = () => {
+    const start = (): void => {
       if (!frame) frame = requestAnimationFrame(tick)
     }
 
-    const onMove = (event) => {
+    const onMove = (event: PointerEvent): void => {
       const rect = el.getBoundingClientRect()
       const dx = event.clientX - (rect.left + rect.width / 2)
       const dy = event.clientY - (rect.top + rect.height / 2)
@@ -69,7 +79,7 @@ export function useMagneticFollow({
     }
 
     // mouse saiu da janela: volta para o centro
-    const onLeave = (event) => {
+    const onLeave = (event: MouseEvent): void => {
       if (event.relatedTarget) return
       target.x = 0
       target.y = 0

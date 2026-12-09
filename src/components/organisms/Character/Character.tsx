@@ -9,7 +9,18 @@ import legWalkBack from "../../../assets/image/character/body/bottom_part/leg/wa
 import legWalkLeft from "../../../assets/image/character/body/bottom_part/leg/walk-left.svg";
 import { useMagneticFollow } from "../../../hooks/useMagneticFollow";
 import { useFrameCycle } from "../../../hooks/useFrameCycle";
+import type { CSSProperties, Ref } from "react";
+import type { Grab, Point, Walk } from "./types";
 import "./Character.css";
+
+// style com variáveis CSS (--w, --step-ms, ...)
+type CSSVars = CSSProperties & Record<`--${string}`, string | number>;
+
+interface LegPose {
+  src: string;
+  width: number;
+  modifier?: string;
+}
 
 // largura de cada pose em unidades do SVG (a calça começa no mesmo x em todas)
 const LEG_POSES = {
@@ -56,20 +67,30 @@ const LEG_POSES = {
     width: 64,
     modifier: "character__leg--hang-default",
   },
-};
+} satisfies Record<string, LegPose>;
 
-const IDLE_LEGS = { left: "default", right: "default" };
+type LegPoseName = keyof typeof LEG_POSES;
+type Side = "left" | "right";
+
+// pose de cada perna num passo; bodyDown: o tronco está embaixo
+interface LegsFrame {
+  left: LegPoseName;
+  right: LegPoseName;
+  bodyDown?: boolean;
+}
+
+const IDLE_LEGS: LegsFrame = { left: "default", right: "default" };
 
 // pendurado no mouse (grab hold): pernas soltas (posição e giro no CSS)
-const HANGING_LEGS = { left: "hangFront", right: "hangDefault" };
+const HANGING_LEGS: LegsFrame = { left: "hangFront", right: "hangDefault" };
 
 // direções de lado: desenhadas viradas para a direita; a esquerda é o
 // personagem inteiro espelhado no CSS, com as mesmas poses e o mesmo ciclo
-const SIDE_WALKS = ["left", "right"];
+const SIDE_WALKS: readonly Walk[] = ["left", "right"];
 
 // pose parada de cada direção (usada quando não há animação)
-const SIDE_STANDING = { left: "standFront", right: "standBack" };
-const STATIC_LEGS = {
+const SIDE_STANDING: LegsFrame = { left: "standFront", right: "standBack" };
+const STATIC_LEGS: Partial<Record<Walk, LegsFrame>> = {
   left: SIDE_STANDING,
   right: SIDE_STANDING,
 };
@@ -78,7 +99,7 @@ const STATIC_LEGS = {
 // (bodyDown): o tronco desce quando o pé pousa e sobe entre um passo e outro.
 
 // uma perna de cada vez (levanta → passo), voltando para a default entre os passos
-const walkCycle = (stepPose) => [
+const walkCycle = (stepPose: LegPoseName): LegsFrame[] => [
   { left: "lift", right: "default" },
   { left: stepPose, right: "default", bodyDown: true },
   { left: "default", right: "default" },
@@ -91,17 +112,17 @@ const walkCycle = (stepPose) => [
 //   no chão o pé vai para trás: walk-left deslizando para trás → inclina para trás;
 //   no ar o pé volta para frente: levanta inclinando para frente e avança até o
 //   --hip-back → pousa reta
-const RIGHT_LEG_PHASES = ["rPush", "rPushBack", "rLift", "rLand"];
+const RIGHT_LEG_PHASES: readonly LegPoseName[] = ["rPush", "rPushBack", "rLift", "rLand"];
 
 // as duas pernas fazem o mesmo ciclo, a esquerda 2 passos depois da direita:
 // quando uma troca para walk-left, a outra avança no ar até o --hip-back.
 // Um pé pousa (rLand) a cada 2 passos, e é aí que o tronco desce.
-const sideCycle = RIGHT_LEG_PHASES.map((pose, i) => {
+const sideCycle = RIGHT_LEG_PHASES.map((pose, i): LegsFrame => {
   const left = RIGHT_LEG_PHASES[(i + 2) % RIGHT_LEG_PHASES.length];
   return { left, right: pose, bodyDown: left === "rLand" || pose === "rLand" };
 });
 
-const WALK_CYCLES = {
+const WALK_CYCLES: Record<Walk, LegsFrame[]> = {
   front: walkCycle("walkFront"),
   back: walkCycle("walkBack"),
   right: sideCycle,
@@ -110,18 +131,18 @@ const WALK_CYCLES = {
 
 // duração de cada passo do ciclo (frente/trás têm 6 passos; de lado, 4)
 const STEP_MS = 120;
-const STEP_MS_BY_WALK = {
+const STEP_MS_BY_WALK: Partial<Record<Walk, number>> = {
   right: 195,
   left: 195,
 };
 
-function Leg({ side, pose }) {
-  const { src, width, modifier = "" } = LEG_POSES[pose];
+function Leg({ side, pose }: { side: Side; pose: LegPoseName }) {
+  const { src, width, modifier = "" }: LegPose = LEG_POSES[pose];
 
   return (
     <img
       className={`character__part character__leg character__leg--${side} ${modifier}`}
-      style={{ "--w": width }}
+      style={{ "--w": width } as CSSVars}
       src={src}
       alt=""
     />
@@ -134,11 +155,11 @@ function Leg({ side, pose }) {
 // levantam; embaixo eles só se juntam na frente do corpo. Medidas em unidades.
 const BOX = { width: 254, height: 310 } // caixa do personagem
 const ARM_LENGTH = 111.5 // do topo do braço ao centro da mão (arm.svg)
-const SHOULDERS = { left: { x: 22.5, y: 169 }, right: { x: 231.5, y: 169 } } // topo de cada braço
+const SHOULDERS: Record<Side, Point> = { left: { x: 22.5, y: 169 }, right: { x: 231.5, y: 169 } } // topo de cada braço
 const HAND_GAP = 14 // do ponto ao centro de cada mão, para os lados (uma encosta na outra)
 const POINT_TO_HANDS = 10 // o mouse fica em cima das mãos, não no meio
 
-function reachStyle(side, point) {
+function reachStyle(side: Side, point: Point): CSSVars {
   const shoulder = SHOULDERS[side]
   const dx = point.x * BOX.width + (side === "left" ? -HAND_GAP : HAND_GAP) - shoulder.x
   const dy = point.y * BOX.height + POINT_TO_HANDS - shoulder.y
@@ -155,7 +176,7 @@ function reachStyle(side, point) {
 
 // braço não balança ao andar, só sobe quando o tronco desce (up);
 // a imagem faz o espelho do braço direito
-function Arm({ side, up, reach }) {
+function Arm({ side, up, reach }: { side: Side; up?: boolean; reach?: Point }) {
   return (
     <div
       className={`character__part character__arm character__arm--${side}${up ? " character__arm--up" : ""}`}
@@ -181,10 +202,17 @@ function Arm({ side, up, reach }) {
  * animated: false desliga toda a animação (ciclos de passos, transições e o
  * efeito magnético da cabeça); cada direção mostra só a pose parada.
  */
-function Character({ walk = null, grab = null, animated = true, ref }) {
+interface CharacterProps {
+  walk?: Walk | null;
+  grab?: Grab | null;
+  animated?: boolean;
+  ref?: Ref<HTMLDivElement>;
+}
+
+function Character({ walk = null, grab = null, animated = true, ref }: CharacterProps) {
   const headRef = useMagneticFollow({ enabled: animated });
-  const cycle = animated ? WALK_CYCLES[walk] : undefined;
-  const stepMs = STEP_MS_BY_WALK[walk] ?? STEP_MS;
+  const cycle = animated && walk ? WALK_CYCLES[walk] : undefined;
+  const stepMs = (walk && STEP_MS_BY_WALK[walk]) ?? STEP_MS;
   const step = useFrameCycle({
     length: cycle ? cycle.length : 1,
     frameMs: stepMs,
@@ -195,14 +223,15 @@ function Character({ walk = null, grab = null, animated = true, ref }) {
       ? HANGING_LEGS
       : cycle
         ? cycle[step % cycle.length]
-        : (STATIC_LEGS[walk] ?? IDLE_LEGS);
+        : ((walk && STATIC_LEGS[walk]) ?? IDLE_LEGS);
+  const reachPoint = grab?.phase === "reach" ? grab.point : undefined;
 
   return (
     <div
       className={[
         "character",
         walk && `character--walk-${walk}`,
-        SIDE_WALKS.includes(walk) && "character--side",
+        walk && SIDE_WALKS.includes(walk) && "character--side",
         cycle && "character--walking",
         grab?.phase === "reach" && "character--reach",
         grab?.phase === "hold" && "character--held",
@@ -212,7 +241,7 @@ function Character({ walk = null, grab = null, animated = true, ref }) {
         .filter(Boolean)
         .join(" ")}
       ref={ref}
-      style={{ "--step-ms": `${stepMs}ms` }}
+      style={{ "--step-ms": `${stepMs}ms` } as CSSVars}
     >
       <span className="character__grip" data-grip="" />
 
@@ -220,8 +249,8 @@ function Character({ walk = null, grab = null, animated = true, ref }) {
       <Leg side="left" pose={legs.left} />
       <Leg side="right" pose={legs.right} />
 
-      <Arm side="left" up={legs.bodyDown} reach={grab?.point} />
-      <Arm side="right" up={legs.bodyDown} reach={grab?.point} />
+      <Arm side="left" up={legs.bodyDown} reach={reachPoint} />
+      <Arm side="right" up={legs.bodyDown} reach={reachPoint} />
 
       <img
         className={`character__part character__body${legs.bodyDown ? " character__body--down" : ""}`}

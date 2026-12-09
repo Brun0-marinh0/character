@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type { Grab, Point, Walk } from "../components/organisms/Character";
 
 // quanto tempo o clique fica pressionado em cima dele até ele segurar
 const HOLD_MS = 1000;
@@ -23,7 +24,7 @@ const SWING = {
 };
 
 // direção da animação para andar (dx, dy) na tela: o eixo que mais anda decide
-const directionTo = (dx, dy) =>
+const directionTo = (dx: number, dy: number): Walk =>
   Math.abs(dx) > Math.abs(dy)
     ? dx > 0
       ? "right"
@@ -32,12 +33,28 @@ const directionTo = (dx, dy) =>
       ? "front"
       : "back";
 
-const clampMagnitude = (v, max) => {
+const clampMagnitude = (v: Point, max: number): Point => {
   const length = Math.hypot(v.x, v.y);
   return length > max
     ? { x: (v.x / length) * max, y: (v.y / length) * max }
     : v;
 };
+
+// etapas internas do segurar (o grab que vai para o personagem é mais simples)
+type HoldPhase = "reach" | "descend" | "hang";
+
+interface WalkToOptions {
+  /** velocidade da caminhada, em px por segundo */
+  speed?: number;
+}
+
+interface WalkTo {
+  stageRef: RefObject<HTMLElement | null>;
+  walkerRef: RefObject<HTMLDivElement | null>;
+  swingRef: RefObject<HTMLDivElement | null>;
+  walk: Walk | null;
+  grab: Grab | null;
+}
 
 /**
  * Faz o personagem andar até o ponto clicado no palco, segurar o mouse e ser
@@ -66,12 +83,12 @@ const clampMagnitude = (v, max) => {
  * ([data-grip], em cima das mãos) ficar no mouse (hold). Pendurado, ele vai
  * junto com o mouse e balança (SWING). Soltar o clique larga ele em pé ali.
  */
-export function useWalkTo({ speed = 120 } = {}) {
-  const stageRef = useRef(null);
-  const walkerRef = useRef(null);
-  const swingRef = useRef(null);
-  const [walk, setWalk] = useState(null);
-  const [grab, setGrab] = useState(null);
+export function useWalkTo({ speed = 120 }: WalkToOptions = {}): WalkTo {
+  const stageRef = useRef<HTMLElement>(null);
+  const walkerRef = useRef<HTMLDivElement>(null);
+  const swingRef = useRef<HTMLDivElement>(null);
+  const [walk, setWalk] = useState<Walk | null>(null);
+  const [grab, setGrab] = useState<Grab | null>(null);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -80,21 +97,21 @@ export function useWalkTo({ speed = 120 } = {}) {
     if (!stage || !walker || !swing) return;
 
     // começa no centro do palco
-    const pos = {
+    const pos: Point = {
       x: stage.clientWidth / 2,
       y: (stage.clientHeight + walker.offsetHeight) / 2,
     };
-    let target = null;
+    let target: Point | null = null;
     let frame = 0;
     let last = 0;
 
     // segurar
     let pressed = false; // clique pressionado em cima dele
     let justReleased = false; // o clique que vem logo depois de soltar não manda andar
-    let phase = null; // null (esperando o HOLD_MS) | 'reach' | 'descend' | 'hang'
+    let phase: HoldPhase | null = null; // null (esperando o HOLD_MS) | 'reach' | 'descend' | 'hang'
     let timer = 0; // próxima etapa do segurar
-    const pointer = { x: 0, y: 0 }; // mouse, em px do palco
-    let feetToGrip = { x: 0, y: 0 }; // dos pés ao ponto de pega, sem girar
+    const pointer: Point = { x: 0, y: 0 }; // mouse, em px do palco
+    let feetToGrip: Point = { x: 0, y: 0 }; // dos pés ao ponto de pega, sem girar
 
     // balanço
     let swingFrame = 0;
@@ -102,15 +119,15 @@ export function useWalkTo({ speed = 120 } = {}) {
     let length = 1; // do ponto de pega ao centro do corpo, em px
     let angle = 0; // rad; 0 = pendurado reto, positivo = pernas para a direita
     let angularVel = 0;
-    let prevPivot = null;
-    let prevVel = { x: 0, y: 0 };
+    let prevPivot: Point = { x: 0, y: 0 };
+    let prevVel: Point = { x: 0, y: 0 };
 
-    const place = () => {
+    const place = (): void => {
       walker.style.translate = `${pos.x}px ${pos.y}px`;
     };
 
     // leva o personagem com transição (descer/largar); andar é sem transição
-    const glideTo = (x, y, ms, easing) => {
+    const glideTo = (x: number, y: number, ms: number, easing: string): void => {
       walker.style.transition = `translate ${ms}ms ${easing}`;
       pos.x = x;
       pos.y = y;
@@ -118,7 +135,7 @@ export function useWalkTo({ speed = 120 } = {}) {
     };
 
     // os pés só vão até onde o personagem inteiro continua dentro do palco
-    const clampToStage = (x, y) => {
+    const clampToStage = (x: number, y: number): Point => {
       const halfW = walker.offsetWidth / 2;
       return {
         x: Math.min(Math.max(x, halfW), stage.clientWidth - halfW),
@@ -126,27 +143,28 @@ export function useWalkTo({ speed = 120 } = {}) {
       };
     };
 
-    const setPointer = (event) => {
+    const setPointer = (event: PointerEvent): void => {
       const rect = stage.getBoundingClientRect();
       pointer.x = event.clientX - rect.left;
       pointer.y = event.clientY - rect.top;
     };
 
     // pés na posição em que o ponto de pega fica no mouse
-    const hangFromPointer = () => {
+    const hangFromPointer = (): void => {
       pos.x = pointer.x - feetToGrip.x;
       pos.y = pointer.y - feetToGrip.y;
       place();
     };
 
-    const stop = () => {
+    const stop = (): void => {
       target = null;
       cancelAnimationFrame(frame);
       frame = 0;
       setWalk(null);
     };
 
-    const tick = (now) => {
+    const tick = (now: number): void => {
+      if (!target) return;
       // dt limitado: com a aba em segundo plano o rAF para e ele não deve teleportar
       const dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
       last = now;
@@ -170,10 +188,10 @@ export function useWalkTo({ speed = 120 } = {}) {
       frame = requestAnimationFrame(tick);
     };
 
-    const onClick = (event) => {
+    const onClick = (event: MouseEvent): void => {
       // o clique que termina o segurar não manda andar (nem quando ele foi
       // arrastado e o botão soltou longe de onde foi pressionado)
-      if (justReleased || walker.contains(event.target)) return;
+      if (justReleased || walker.contains(event.target as Node)) return;
 
       const rect = stage.getBoundingClientRect();
       target = clampToStage(
@@ -200,7 +218,7 @@ export function useWalkTo({ speed = 120 } = {}) {
     // direção do balanço:
     //   aceleração angular = (-ax·cos θ - (g - ay)·sin θ) / L - amortecimento·ω
     // O corpo gira -θ na tela (rotate positivo é horário).
-    const swingTick = (now) => {
+    const swingTick = (now: number): void => {
       const dt = swingLast ? Math.min((now - swingLast) / 1000, 1 / 30) : 0;
       swingLast = now;
 
@@ -237,7 +255,7 @@ export function useWalkTo({ speed = 120 } = {}) {
     };
 
     // etapa 3: chegou na pose; daqui em diante vai junto com o mouse e balança
-    const hang = () => {
+    const hang = (): void => {
       timer = 0;
       phase = "hang";
       walker.style.transition = "";
@@ -252,12 +270,12 @@ export function useWalkTo({ speed = 120 } = {}) {
     // etapa 2: o corpo desce até o ponto de pega ficar no mouse, enquanto os
     // braços vão para a pose de segurar (as mãos ficam no lugar).
     // As medidas são feitas agora, nos elementos ainda sem giro.
-    const descend = () => {
+    const descend = (): void => {
+      const grip = walker.querySelector<HTMLElement>("[data-grip]");
+      if (!grip) return;
       phase = "descend";
       const walkerRect = walker.getBoundingClientRect();
-      const gripRect = walker
-        .querySelector("[data-grip]")
-        .getBoundingClientRect();
+      const gripRect = grip.getBoundingClientRect();
       feetToGrip = {
         x: gripRect.left - (walkerRect.left + walkerRect.width / 2),
         y: gripRect.top - walkerRect.bottom,
@@ -284,11 +302,11 @@ export function useWalkTo({ speed = 120 } = {}) {
         DESCEND_MS,
         "ease-in-out",
       );
-      timer = setTimeout(hang, DESCEND_MS);
+      timer = window.setTimeout(hang, DESCEND_MS);
     };
 
     // etapa 1: as mãos vão até onde o mouse está no personagem
-    const reach = () => {
+    const reach = (): void => {
       phase = "reach";
       const stageRect = stage.getBoundingClientRect();
       const rect = walker.getBoundingClientRect();
@@ -299,26 +317,26 @@ export function useWalkTo({ speed = 120 } = {}) {
           y: (pointer.y + stageRect.top - rect.top) / rect.height,
         },
       });
-      timer = setTimeout(descend, GRAB_MS);
+      timer = window.setTimeout(descend, GRAB_MS);
     };
 
     // pressionar em cima dele: para de andar e começa a contar o HOLD_MS.
     // O pointer capture mantém os eventos chegando mesmo fora da janela.
-    const onPointerDown = (event) => {
+    const onPointerDown = (event: PointerEvent): void => {
       if (event.button !== 0 || pressed) return;
       event.preventDefault();
       stop();
       pressed = true;
       phase = null;
-      clearTimeout(timer); // ainda soltando da vez anterior
+      window.clearTimeout(timer); // ainda soltando da vez anterior
       setGrab(null);
       walker.setPointerCapture(event.pointerId);
       stage.classList.add("stage--grabbing"); // cursor de mão fechada (App.css)
       setPointer(event);
-      timer = setTimeout(reach, HOLD_MS);
+      timer = window.setTimeout(reach, HOLD_MS);
     };
 
-    const onPointerMove = (event) => {
+    const onPointerMove = (event: PointerEvent): void => {
       if (!pressed) return;
       // enquanto as mãos vão até o ponto, ele fica parado
       if (phase === "reach") return;
@@ -330,15 +348,15 @@ export function useWalkTo({ speed = 120 } = {}) {
 
     // soltar (em qualquer lugar da tela): antes do tempo não segura;
     // pendurado, larga ele em pé onde está e o balanço volta a zero
-    const onPointerUp = () => {
+    const onPointerUp = (): void => {
       if (!pressed) return;
       pressed = false;
       justReleased = true;
-      setTimeout(() => {
+      window.setTimeout(() => {
         justReleased = false;
       });
       stage.classList.remove("stage--grabbing");
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       timer = 0;
       cancelAnimationFrame(swingFrame);
       swingFrame = 0;
@@ -363,7 +381,7 @@ export function useWalkTo({ speed = 120 } = {}) {
       // com transição) e depois de GRAB_MS fica sem segurar
       if (phase) {
         setGrab({ phase: "release" });
-        timer = setTimeout(() => {
+        timer = window.setTimeout(() => {
           timer = 0;
           setGrab(null);
         }, GRAB_MS);
@@ -374,7 +392,7 @@ export function useWalkTo({ speed = 120 } = {}) {
     };
 
     // janela mudou de tamanho: traz o personagem de volta para dentro
-    const onResize = () => {
+    const onResize = (): void => {
       if (pressed) return;
       Object.assign(pos, clampToStage(pos.x, pos.y));
       if (target) target = clampToStage(target.x, target.y);
@@ -382,7 +400,7 @@ export function useWalkTo({ speed = 120 } = {}) {
     };
 
     // sem o "arrastar imagem" do navegador ao pressionar em cima das partes
-    const onDragStart = (event) => event.preventDefault();
+    const onDragStart = (event: DragEvent): void => event.preventDefault();
 
     place();
     stage.addEventListener("click", onClick);
@@ -403,7 +421,7 @@ export function useWalkTo({ speed = 120 } = {}) {
       window.removeEventListener("resize", onResize);
       cancelAnimationFrame(frame);
       cancelAnimationFrame(swingFrame);
-      clearTimeout(timer);
+      window.clearTimeout(timer);
     };
   }, [speed]);
 
