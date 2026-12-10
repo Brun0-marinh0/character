@@ -2,10 +2,15 @@
   Todas as medidas estão em unidades dos SVG (1 unidade = --u).
   Caixa do personagem: 254 x 310 unidades.
     head.svg 91x96 · face.svg 67x34 · body.svg 156x78
-    arm.svg 45x129 · leg/Default.svg 64x128
+    arm.svg 45x129 · leg/Default.svg 64x128 · leg/walk-left.svg 101x108
+
+  Camadas (z-index): pernas 1 · braços 2 · tronco 3 · braço da frente de lado 4 · cabeça 5
 */
 .character {
   --u: 0.8px;
+  /* segurando o mouse (iguais aos do useWalkTo) */
+  --grab-ms: 250ms; /* mãos indo até o mouse e voltando ao soltar (GRAB_MS) */
+  --descend-ms: 450ms; /* corpo descendo até a pose de segurar (DESCEND_MS) */
 
   /* quanto cada camada se desloca com o mouse, em unidades */
   --head-range: 5.5;
@@ -35,87 +40,186 @@
   --x: 49;
   --y: 104;
   --w: 156;
+  z-index: 3;
 }
 
-/* Duas camadas:
-   - o container encolhe a partir do topo do lado do tronco (onde fica a borda
-     reta do braço) e desliza para dentro: o ombro fica no lugar;
-   - a imagem gira em 3D presa no topo, com a mão indo para trás (para longe da
-     tela), e faz o espelho do braço direito. */
+/* andando: o tronco desce quando o pé pousa e sobe entre um passo e outro
+   (o ciclo das pernas diz quando, no bodyDown); cada movimento dura um passo */
+.character__body {
+  translate: 0 0;
+  rotate: 0deg;
+  transform-origin: 50% 100%; /* gira no meio da base (a cintura) */
+  transition:
+    translate var(--step-ms, 180ms) ease-in-out,
+    rotate var(--grab-ms) ease-out;
+}
+.character__body--down {
+  translate: 0 calc(var(--u) * 3); /* quanto desce, em unidades */
+}
+
+/* braços parados no ombro; a imagem faz o espelho do braço direito */
 .character__arm {
   --y: 169;
   --w: 45;
-  --arm-scale: 1;
-  --arm-tilt: 0deg; /* giro da mão para trás, preso no ombro */
-  --arm-shift: 0; /* deslocamento para dentro do tronco, em unidades */
-  --arm-dir: 1; /* 1 = tronco à direita do braço, -1 = à esquerda */
   --arm-mirror: 1;
 
   aspect-ratio: 45 / 129;
-  transform: translateX(calc(var(--u) * var(--arm-shift) * var(--arm-dir)))
-    scale(var(--arm-scale));
+  z-index: 2;
+
+  transform-origin: top center;
+  translate: 0 0;
+  rotate: 0deg;
+  transition:
+    translate var(--grab-ms) ease-out,
+    rotate var(--grab-ms) ease-out;
+}
+/* andando: ao contrário do tronco, sobe quando o pé pousa e desce entre um
+   passo e outro, no mesmo tempo */
+.character--walking .character__arm {
+  transition:
+    translate var(--step-ms, 180ms) ease-in-out,
+    rotate var(--grab-ms) ease-out;
+}
+.character__arm--up {
+  translate: 0 calc(var(--u) * -3); /* quanto sobe, em unidades */
 }
 .character__arm--left {
   --x: 0;
-  transform-origin: 93.3% 0; /* borda reta em x=42 de 45 */
 }
 .character__arm--right {
   --x: 209;
-  --arm-dir: -1;
   --arm-mirror: -1;
-  transform-origin: 6.7% 0; /* espelhado: borda reta em x=3 de 45 */
 }
-/* Braço indo para trás: encolhe, a mão gira para trás (negativo = para longe
-   da tela) e entra um pouco atrás do tronco (os braços vêm antes do tronco no
-   JSX, então ficam por baixo dele), dando a sensação de o corpo girar.
-   Dois tempos, junto com a perna oposta: swing (perna levantando) → back
-   (perna em walk-front ou walk-back).
 
-   Ritmo igual ao da perna: a ida até swing é suave (como a perna achatando);
-   swing → back e back → default são cortes secos, nos mesmos passos em que a
-   perna troca de imagem. A transição vale para o estado de destino, então só o
-   swing tem transição. */
-.character__arm--swing {
-  --arm-scale: 0.925;
-  --arm-tilt: -14deg;
-  --arm-shift: 7;
+/* ---------- segurando (clique pressionado no personagem) ---------- */
+
+/* Duas etapas:
+   1. reach: as mãos vão até onde o mouse está (o giro e o deslize de cada
+      braço vêm do componente, em --reach-rot, --reach-tx e --reach-ty);
+   2. held: o corpo desce (useWalkTo) enquanto os braços vão para a pose de
+      segurar, no mesmo tempo, então as mãos ficam no mouse.
+   Nas duas os braços passam na frente do tronco e da cabeça. */
+.character--reach .character__arm,
+.character--held .character__arm {
+  z-index: 6;
 }
-.character__arm--swing,
-.character__arm--swing .character__arm-img {
-  transition: transform var(--step-ms, 180ms) ease-in-out;
+.character--reach .character__arm {
+  translate: calc(var(--u) * var(--reach-tx)) calc(var(--u) * var(--reach-ty));
+  rotate: var(--reach-rot);
 }
-.character__arm--back {
-  --arm-scale: 0.85;
-  --arm-tilt: -28deg;
-  --arm-shift: 14;
+.character--held .character__arm {
+  transition:
+    translate var(--descend-ms) ease-in-out,
+    rotate var(--descend-ms) ease-in-out;
+}
+.character--held .character__arm-img {
+  transition: transform var(--descend-ms) ease-in-out;
+}
+
+/* Pose de segurar: as mãos se encontram acima da cabeça, segurando o ponto
+   de pega (.character__grip). No caminho cada braço também espelha (passa
+   por 0 na largura, como o antebraço virando), para o lado curvo da manga
+   ficar para fora.
+   Contas (unidades, giro no centro do topo do braço):
+     ponta de cima da manga (ombro) → x 59 / 195, y 80, ao lado da cabeça
+     centro de cada mão             → x 113 / 141, y -20, acima da cabeça
+   Quem desce é o resto do corpo: o useWalkTo leva o personagem para que o
+   ponto de pega fique no mouse. */
+.character--held .character__arm--left {
+  --arm-mirror: -1;
+  translate: calc(var(--u) * 21.4) calc(var(--u) * -101.5);
+  rotate: -141.7deg;
+}
+.character--held .character__arm--right {
+  --arm-mirror: 1;
+  translate: calc(var(--u) * -21.4) calc(var(--u) * -101.5);
+  rotate: 141.7deg;
+}
+/* Pendurado: enquanto desce, o tronco inclina (lado direito mais baixo) e as
+   pernas ficam soltas. As imagens trocam na hora; posição e giro animam
+   (translate/rotate) no tempo da descida.
+     hang-front    walk-front (perna esquerda): barra arredondada, sapato por
+                   baixo, um pouco mais alta
+     hang-default  default espelhada (perna direita), puxada para o meio,
+                   com o pé indo para a esquerda e na frente da outra */
+.character--held .character__body {
+  rotate: 12deg;
+  transition: rotate var(--descend-ms) ease-in-out;
+}
+.character--held .character__leg {
+  transition-duration: var(--descend-ms);
+  transition-timing-function: ease-in-out;
+}
+.character--held .character__leg--hang-front {
+  --leg-tx: 4;
+  --leg-ty: -9;
+}
+.character--held .character__leg--hang-default {
+  --leg-tx: -9;
+  --leg-ty: 4;
+  --leg-rot: 12deg;
+  z-index: 2;
+}
+
+/* onde as mãos seguram: no meio, em cima das mãos */
+.character__grip {
+  position: absolute;
+  left: calc(var(--u) * 127);
+  top: calc(var(--u) * -30);
+  width: 0;
+  height: 0;
 }
 
 .character__arm-img {
   display: block;
   width: 100%;
   height: auto;
-  transform-origin: top center;
-  transform: scaleX(var(--arm-mirror)) perspective(calc(var(--u) * 500))
-    rotateX(var(--arm-tilt));
+  transform: scaleX(var(--arm-mirror));
+}
+/* O espelho só anima ao segurar (.character--held, acima) e ao soltar
+   (.character--releasing). Nas outras trocas ele é na hora: ao parar de andar
+   de lado o braço direito volta a ser espelhado, e animar isso parecia a mão
+   virando. */
+.character--releasing .character__arm-img {
+  transition: transform var(--grab-ms) ease-out;
 }
 
-/* --w vem do componente (largura da pose: 64 default, 71 walk-front) */
+/* --w vem do componente (largura da pose: 64 default, 71 walk-front/back, 101 walk-left) */
 .character__leg {
   --y: 182;
   --w: 64;
   --leg-sx: 1;
   --leg-sy: 1;
+  --leg-rot: 0deg;
+  --leg-tx: 0; /* desliza a perna para a esquerda (negativo) ou direita, em unidades */
+  --leg-ty: 0; /* sobe (negativo) ou desce a perna, em unidades */
 
-  /* escala a partir do quadril, para o pé subir quando a perna achata */
+  z-index: 1;
+
+  /* Gira e achata a partir do topo da imagem (quadril), então o quadril fica no
+     lugar e só o pé se move. Cada parte numa propriedade própria:
+       rotate     inclinação (anima)
+       translate  deslizar/subir a perna (anima)
+       scale      achatamento vertical (anima)
+       transform  espelho (NÃO anima: se animasse, trocar de -1 para 1 viraria
+                  a perna de lado, como um flip) */
   transform-origin: top center;
-  transform: scale(var(--leg-sx), var(--leg-sy));
+  rotate: var(--leg-rot);
+  translate: calc(var(--u) * var(--leg-tx)) calc(var(--u) * var(--leg-ty));
+  scale: 1 var(--leg-sy);
+  transform: scaleX(var(--leg-sx));
 
-  /* a escala anima entre as poses (o SVG troca na hora, a escala acompanha):
-     back → walk-front: corte seco + a perna estica (ease-out: rápido e assenta) */
-  transition: transform var(--step-ms, 180ms) ease-out;
+  /* o SVG troca na hora e a rotação/escala acompanham:
+     lift → walk-front: corte seco + a perna estica (ease-out: rápido e assenta)
+     tilt → default: a perna volta reta */
+  transition:
+    rotate var(--step-ms, 180ms) ease-out,
+    translate var(--step-ms, 180ms) ease-out,
+    scale var(--step-ms, 180ms) ease-out;
 }
 .character__leg--left {
   --x: 52;
+  transform-origin: 68% 0; /* centro da calça (x 23–64 de 64) */
 }
 /* Espelhada: o espelho gira no centro da imagem, então com uma pose mais larga
    a calça escorregaria. Prender a borda direita em 202 mantém a calça no lugar. */
@@ -129,10 +233,147 @@
   transition-timing-function: ease-in-out;
 }
 
+/* ---------- andando para a direita (de lado) ---------- */
+
+/* perna default inclinando para frente (pé vai para a direita), aos poucos */
+.character__leg--tilt {
+  --leg-rot: -15deg;
+  transition-timing-function: ease-in-out;
+}
+/* walk-left: perna de trás vista de lado, no centro do quadril, sem espelho,
+   na frente da outra perna (mas atrás do tronco). Entra depois que a perna já
+   voltou reta, com corte seco. */
+.character__leg--side {
+  --x: 81;
+  --y: 179;
+  --leg-sx: 1;
+  z-index: 2;
+}
+
+/* ---------- de lado (direita e esquerda) ---------- */
+
+/* .character--side vale para as duas direções. Tudo abaixo está desenhado
+   virado para a direita; virado para a esquerda é o personagem inteiro
+   espelhado (pernas, braços, tronco e cabeça), então o ciclo é o mesmo. */
+.character--walk-left {
+  --mag-dir: -1; /* o espelho inverte o x: a cabeça continua indo para o mouse */
+  transform: scaleX(-1);
+}
+
+/* parado: as duas pernas default, uma em cima da outra; a da frente por cima */
+.character__leg--stand-front {
+  z-index: 2;
+}
+
+/* Posições do quadril (x do topo da calça da default espelhada):
+     --hip-front   perna de apoio (era o --x: 65.5 da stand-front, que com o
+                   espelho girando em 68% aparecia em 88.5; aqui o espelho gira
+                   no centro, então o mesmo lugar na tela é 88.5)
+     --hip-back    perna que vai dar o passo
+     --push-slide  quanto o walk-left desliza para a esquerda ao entrar */
+.character--side {
+  --hip-front: 88.5;
+  --hip-back: 116.5;
+  --push-slide: -25;
+}
+
+/* espelho e giro no centro do topo nas duas pernas, para a troca de imagem
+   não pular; a esquerda fica sempre na frente (é o lado que quem olha vê) */
+.character--side .character__leg {
+  transform-origin: top center;
+}
+.character--side .character__leg--left {
+  z-index: 2;
+}
+
+/* parado: as duas default espelhadas (sapato para a direita). A da frente
+   fica no --hip-front, escrito como deslocamento a partir do --hip-back, para
+   a primeira passada sair da pose parada animando, sem pulo. */
+.character--side .character__leg--stand-front {
+  --x: var(--hip-back);
+  --leg-tx: calc(var(--hip-front) - var(--hip-back));
+  --leg-sx: -1;
+}
+.character--side .character__leg--stand-back {
+  --x: var(--hip-back);
+  --leg-sx: -1;
+}
+
+/* Andando (no lugar, como numa esteira): as duas pernas fazem o mesmo ciclo,
+   2 passos defasadas. No chão o pé vai para trás (r-push desliza para a
+   esquerda); no ar volta para frente (r-default + tilt-forward avança até o
+   --hip-back enquanto levanta). Todas as posições partem do --hip-back e o
+   deslocamento vai no --leg-tx (translate, que anima), então nada pula:
+     r-default   default espelhada no --hip-back
+     r-push      walk-left sem espelho (sapato para trás) com o topo da calça no
+                 mesmo lugar (a calça do walk-left começa em 33.5), deslizando
+                 --push-slide para a esquerda */
+.character--side .character__leg--r-default {
+  --x: var(--hip-back);
+  --leg-sx: -1;
+}
+.character--side .character__leg--r-push {
+  --x: calc(var(--hip-back) - 33.5);
+  --y: 182;
+  --leg-sx: 1;
+  --leg-tx: var(--push-slide);
+  transform-origin: 53.5% 0; /* centro do topo da calça (33.5–74.5 de 101) */
+}
+/* inclinações, giradas no topo da imagem; rotate é em relação à tela,
+   então vale igual para a perna espelhada e para a sem espelho */
+.character__leg--tilt-forward {
+  --leg-rot: -30deg; /* pé vai para a direita (frente) */
+  --leg-ty: -15; /* e a perna sobe um pouco */
+}
+.character__leg--tilt-back {
+  --leg-rot: 8deg; /* pé vai para a esquerda (trás) */
+}
+.character__leg--tilt-forward,
+.character__leg--tilt-back {
+  transition-timing-function: ease-in-out;
+}
+
+/* animated=false: nenhuma transição em nenhuma parte */
+.character--still,
+.character--still * {
+  transition: none !important;
+}
+
+/* braços no ombro, os dois com a imagem do braço esquerdo;
+   o esquerdo fica na frente do tronco, o direito escondido atrás */
+.character--side .character__arm {
+  --x: 78;
+  --y: 167;
+  --arm-mirror: 1;
+}
+.character--side .character__arm--left {
+  z-index: 4;
+}
+
+/* cabeça olhando para a direita: sem espelho, rosto de perfil */
+.character--walk-right .character__head-slot .character__head-flip {
+  transform: none;
+}
+/* virado para a esquerda o personagem já está espelhado, então o espelho da
+   cabeça inverte: com o mouse à esquerda (data-flipped) ela olha para a
+   esquerda na tela, com o mouse à direita vira para a direita */
+.character--walk-left .character__head-flip {
+  transform: scaleX(-1);
+}
+.character--walk-left .character__head-slot[data-flipped] .character__head-flip {
+  transform: none;
+}
+.character--side .character__face {
+  left: 45.6%;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .character__leg,
-  .character__arm--swing,
-  .character__arm--swing .character__arm-img {
+  .character__leg {
+    transition: none;
+  }
+  .character__body,
+  .character__arm,
+  .character__arm-img {
     transition: none;
   }
 }
@@ -152,6 +393,7 @@
   --flip: 1;
 
   aspect-ratio: 91 / 96;
+  z-index: 5;
 }
 
 .character__head {
@@ -159,7 +401,7 @@
   width: 100%;
   height: 100%;
   transform: translate(
-    calc(var(--mag-x) * var(--u) * var(--head-range)),
+    calc(var(--mag-x) * var(--mag-dir, 1) * var(--u) * var(--head-range)),
     calc(var(--mag-y) * var(--u) * var(--head-range))
   );
 }
